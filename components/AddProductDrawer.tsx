@@ -23,38 +23,27 @@ import {
   SelectTrigger,
   SelectValue,
 } from "./ui/select";
+import { useGetCategoriesQuery } from "@/redux/api/categoryApi";
+import { showToast } from "@/lib/toast";
 
 type AddProductDrawerProps = {
   onClose: () => void;
 };
 
-const categories = [
-  {
-    id: 1,
-    name: "Electronics",
-  },
-  {
-    id: 2,
-    name: "Fashion",
-  },
-  {
-    id: 3,
-    name: "Beauty",
-  },
-  {
-    id: 4,
-    name: "Food & Beverages",
-  },
-  {
-    id: 5,
-    name: "Home & Living",
-  },
-];
-
 export default function AddProductDrawer({ onClose }: AddProductDrawerProps) {
   const [createProduct, { isLoading }] = useCreateProductMutation();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const router = useRouter();
+
+  const {
+    data,
+    isLoading: isLoadingCategories,
+    isFetching: isFetchingCategories,
+    isError: isCategoriesError,
+    refetch: refetchCategories,
+  } = useGetCategoriesQuery();
+
+  const categories = data?.data?.categories ?? [];
 
   const formik = useFormik({
     initialValues: {
@@ -85,10 +74,9 @@ export default function AddProductDrawer({ onClose }: AddProductDrawerProps) {
         formData.append("status", "PUBLISHED");
 
         // Category IDs
-        // formData.append(
-        //   "category_ids[]",
-        //   "01953801-abcd-1234-5678-1234567890ab",
-        // );
+        if (values.category) {
+          formData.append("category_ids[]", values.category);
+        }
 
         // Main image
         if (values.images.length > 0) {
@@ -102,11 +90,12 @@ export default function AddProductDrawer({ onClose }: AddProductDrawerProps) {
 
         const response = await createProduct(formData).unwrap();
 
-        console.log(response);
+        showToast.success(response?.message || "Product added successfully.");
 
         onClose();
       } catch (error) {
         console.error(error);
+        showToast.error("Unable to add product. Please try again.");
       }
     },
   });
@@ -121,14 +110,17 @@ export default function AddProductDrawer({ onClose }: AddProductDrawerProps) {
 
   const handleChangeImage = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
-
     if (!files) return;
 
     const fileArray = Array.from(files);
+    const combined = [...values.images, ...fileArray];
 
-    const updatedImages = [...values.images, ...fileArray].slice(0, 3);
+    if (combined.length > 3) {
+      showToast.warning("You can only add up to 3 images.");
+    }
 
-    formik.setFieldValue("images", updatedImages);
+    formik.setFieldValue("images", combined.slice(0, 3));
+    e.target.value = "";
   };
 
   const handleGenerateDescription = () => {
@@ -294,6 +286,12 @@ export default function AddProductDrawer({ onClose }: AddProductDrawerProps) {
                     (Optional)
                   </span>
                 </label>
+
+                {isFetchingCategories && !isLoadingCategories && (
+                  <span className="text-[11px] text-[#777777]">
+                    Refreshing...
+                  </span>
+                )}
               </div>
 
               <Select
@@ -301,20 +299,28 @@ export default function AddProductDrawer({ onClose }: AddProductDrawerProps) {
                 onValueChange={(value) => {
                   formik.setFieldValue("category", value);
                 }}
-                disabled={!categories?.length}
+                disabled={
+                  isLoadingCategories ||
+                  isCategoriesError ||
+                  categories.length === 0
+                }
               >
-                <SelectTrigger className="w-full !h-[45px] bg-[#F5F5F5] rounded px-[14px] text-[14px] outline-none border border-transparent focus:ring-1 focus:ring-[#A7E981] disabled:opacity-50 disabled:cursor-not-allowed">
+                <SelectTrigger className="w-full !h-[45px] bg-[#F5F5F5] rounded px-[14px] text-[14px] outline-none border border-transparent focus:ring-1 focus:ring-[#A7E981] disabled:opacity-70 disabled:cursor-not-allowed">
                   <SelectValue
                     placeholder={
-                      categories?.length
-                        ? "Select category"
-                        : "No categories available"
+                      isLoadingCategories
+                        ? "Loading categories..."
+                        : isCategoriesError
+                          ? "Couldn't load categories"
+                          : categories.length > 0
+                            ? "Select category"
+                            : "No categories available"
                     }
                   />
                 </SelectTrigger>
 
                 <SelectContent>
-                  {categories?.map((category) => (
+                  {categories.map((category) => (
                     <SelectItem key={category.id} value={String(category.id)}>
                       {category.name}
                     </SelectItem>
@@ -322,21 +328,41 @@ export default function AddProductDrawer({ onClose }: AddProductDrawerProps) {
                 </SelectContent>
               </Select>
 
-              {errors.category && touched.category && (
-                <p className="text-red-500 text-xs">{errors.category}</p>
+              {isLoadingCategories && (
+                <div className="flex items-center gap-2 text-[12px] text-[#777777]">
+                  <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-gray-300 border-t-[#68DB25]" />
+                  Fetching your categories...
+                </div>
               )}
 
-              {!categories?.length && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    // Open create category modal
-                  }}
-                  className="flex items-center gap-1 text-[#68DB25] text-[12px] font-medium cursor-pointer w-fit"
-                >
-                  <Image src={addGreen} alt="add" />
-                  <p>Create Category</p>
-                </button>
+              {isCategoriesError && (
+                <div className="flex items-center justify-between gap-3 text-[12px]">
+                  <p className="text-red-500">
+                    Categories couldn't be loaded. You can still add your
+                    product without one.
+                  </p>
+
+                  <button
+                    type="button"
+                    onClick={() => refetchCategories()}
+                    className="shrink-0 font-medium text-[#111111] underline"
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
+
+              {!isLoadingCategories &&
+                !isCategoriesError &&
+                categories.length === 0 && (
+                  <p className="text-[12px] text-[#777777]">
+                    No categories yet. You can add a category later from Manage
+                    Categories.
+                  </p>
+                )}
+
+              {errors.category && touched.category && (
+                <p className="text-red-500 text-xs">{errors.category}</p>
               )}
             </div>
 
@@ -423,9 +449,10 @@ export default function AddProductDrawer({ onClose }: AddProductDrawerProps) {
           <div className="flex gap-3 justify-center">
             <button
               type="button"
+              form="add-product-form"
               onClick={onClose}
               disabled={isLoading}
-              className="px-8.5 py-2.5 rounded-full border border-[#111111] text-[14px] font-semibold text-[#111111] hover:bg-gray-50 transition-colors"
+              className="px-8.5 py-2.5 rounded-full border border-[#111111] text-[14px] font-semibold text-[#111111] hover:bg-gray-50 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
             >
               Cancel
             </button>

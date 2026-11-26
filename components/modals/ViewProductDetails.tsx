@@ -6,25 +6,18 @@ import ViewProductImage from "./ViewProductImage";
 import { useState } from "react";
 import { StoreTheme } from "@/types/store-theme";
 import { getLayoutClasses } from "@/store/product-layout";
+import { useCart } from "@/app/context/CartContext";
+import { showToast } from "@/lib/toast";
 
 interface ViewProductDetailsProps {
-  // product: {
-  //   id: number;
-  //   name: string;
-  //   price: string | number;
-  //   description: string;
-  //   image: any | any[];
-  // };
   storeTheme: StoreTheme;
   product: any;
   onClose: () => void;
-  onConfirm: () => void;
 }
 
 export default function ViewProductDetails({
   product,
   onClose,
-  onConfirm,
   storeTheme,
 }: ViewProductDetailsProps) {
   const classes = getLayoutClasses(storeTheme.productLayout);
@@ -36,6 +29,9 @@ export default function ViewProductDetails({
   const [openImages, setOpenImages] = useState(false);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
 
+  const { addItem, getQuantity } = useCart();
+  const quantityInCart = getQuantity(product.id);
+
   const previewImages = Array.isArray(product.photos)
     ? product.photos
     : [product.photos];
@@ -44,6 +40,19 @@ export default function ViewProductDetails({
     typeof product.price === "number"
       ? `₦${product.price.toLocaleString()}`
       : product.price;
+
+  const handleAddToCart = () => {
+    addItem({
+      id: product.id,
+      name: product.name,
+      price: Number(product.price),
+      photo: product.photo ?? previewImages[0] ?? null,
+    });
+    showToast.success(`${product.name} added to cart.`, "Added", {
+      accentColor: storeTheme.brandColor,
+    });
+    onClose(); // the floating "View cart" button appears behind the modal
+  };
 
   return (
     <div
@@ -132,7 +141,7 @@ export default function ViewProductDetails({
 
         <button
           type="button"
-          onClick={onConfirm}
+          onClick={handleAddToCart}
           className={`${classes.button} flex flex-1 items-center justify-center !m-0`}
           style={
             isDefault
@@ -148,7 +157,9 @@ export default function ViewProductDetails({
                   }
           }
         >
-          Order on WhatsApp
+          {quantityInCart > 0
+            ? `Add more (${quantityInCart} in cart)`
+            : "Add to cart"}
         </button>
       </div>
 

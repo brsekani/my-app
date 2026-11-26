@@ -1,22 +1,16 @@
 "use client";
 
-import { formatPhoneNumberIntl } from "react-phone-number-input";
-
 interface DeleteProductModalProps {
-  phoneNumber: string;
   onEdit: () => void;
   onConfirm: () => void;
   loading: boolean;
 }
 
 export default function DeleteProductModal({
-  phoneNumber,
   onEdit,
   onConfirm,
   loading,
 }: DeleteProductModalProps) {
-  console.log(phoneNumber);
-
   return (
     <div className="bg-[#FFFFFF] rounded w-full p-6 leading-[100%] space-y-6">
       <div className="h-10 flex items-start justify-between border-b border-[#E5E5E5]">

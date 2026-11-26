@@ -1,5 +1,7 @@
 "use client";
 
+import { useCart } from "@/app/context/CartContext";
+import { showToast } from "@/lib/toast";
 import { useGetPublicStoreQuery } from "@/redux/api/storeApi";
 import { getLayoutClasses } from "@/store/product-layout";
 import { StoreProduct } from "@/types/store-product";
@@ -15,7 +17,7 @@ interface ProductCardProps {
   index: number;
   variants: Variants;
   onClick: () => void;
-  onClickWhatappBtn: () => void;
+  // onClickWhatappBtn: () => void;
 }
 
 export default function ProductCard({
@@ -24,7 +26,7 @@ export default function ProductCard({
   index,
   variants,
   onClick,
-  onClickWhatappBtn,
+  // onClickWhatappBtn,
 }: ProductCardProps) {
   const params = useParams();
 
@@ -43,6 +45,9 @@ export default function ProductCard({
   const isDefault = storeTheme.productLayout === "default";
 
   const isEditorial = storeTheme.productLayout === "editorial";
+
+  const { addItem, getQuantity, openCart } = useCart();
+  const quantityInCart = getQuantity(product.id);
 
   return (
     <motion.article
@@ -78,20 +83,22 @@ export default function ProductCard({
               ease: "easeOut",
             }}
           >
-            <p
-              className="text-[#111111] text-[12px] px-3 py-1 bg-[#FFFFFFC4] border w-fit rounded-[100px] border-[#E5E5E5] backdrop-blur-[30px] absolute top-4 right-4 z-10"
-              style={{
-                backgroundColor: isDefault
-                  ? "rgba(255,255,255,0.77)"
-                  : `${storeTheme.backgroundColor}CC`,
-                borderColor: isDefault
-                  ? "#E5E5E5"
-                  : `${storeTheme.brandColor}40`,
-                color: isDefault ? "#111111" : storeTheme.brandColor,
-              }}
-            >
-              Fashion
-            </p>
+            {product?.categories?.[0]?.name && (
+              <p
+                className="absolute right-4 top-4 z-10 w-fit rounded-full border px-3 py-1 text-[12px] backdrop-blur-[30px]"
+                style={{
+                  backgroundColor: isDefault
+                    ? "rgba(255,255,255,0.77)"
+                    : `${storeTheme.backgroundColor}CC`,
+                  borderColor: isDefault
+                    ? "#E5E5E5"
+                    : `${storeTheme.brandColor}40`,
+                  color: isDefault ? "#111111" : storeTheme.brandColor,
+                }}
+              >
+                {product.categories[0].name}
+              </p>
+            )}
             <Image
               src={product?.photo || "/global-bag.png"}
               alt={product.name}
@@ -122,7 +129,17 @@ export default function ProductCard({
       <button
         type="button"
         className={classes.button}
-        onClick={onClickWhatappBtn}
+        onClick={() => {
+          addItem({
+            id: product.id,
+            name: product.name,
+            price: Number(product.price),
+            photo: product.photo ?? null,
+          });
+          showToast.success(`${product.name} added to cart.`, "Added", {
+            accentColor: storeTheme.brandColor,
+          });
+        }}
         style={
           isDefault
             ? undefined
@@ -136,7 +153,9 @@ export default function ProductCard({
                 }
         }
       >
-        Order on WhatsApp
+        {quantityInCart > 0
+          ? `Added (${quantityInCart}) · Add more`
+          : "Add to cart"}
       </button>
     </motion.article>
   );

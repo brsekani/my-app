@@ -31,8 +31,9 @@ import {
   useGetPublicStoreProductsQuery,
   useGetPublicStoreQuery,
 } from "@/redux/api/storeApi";
-import { openWhatsApp } from "@/utils/whatsapp";
 import StoreSkeleton from "@/components/skeletons/StoreSkeleton";
+import { ShoppingCart } from "lucide-react";
+import { useCart } from "@/app/context/CartContext";
 
 const productGridVariants: Variants = {
   hidden: {},
@@ -127,7 +128,6 @@ export default function Page() {
   const { data, isLoading, isError } = useGetPublicStoreQuery({
     slug,
   });
-  console.log(data);
 
   const {
     data: productsData,
@@ -136,7 +136,7 @@ export default function Page() {
   } = useGetPublicStoreProductsQuery({
     slug,
     page: currentPage,
-    per_page: 1,
+    per_page: 15,
     search: currentSearch || undefined,
   });
 
@@ -208,6 +208,30 @@ export default function Page() {
     setShowProductModal(false);
     setSelectedProduct(null);
   };
+
+  function isHexColor(value: string) {
+    return /^#[0-9A-F]{6}$/i.test(value.trim());
+  }
+
+  function getLuminance(hex: string) {
+    const clean = hex.replace("#", "");
+    const [r, g, b] = [0, 2, 4]
+      .map((i) => parseInt(clean.slice(i, i + 2), 16) / 255)
+      .map((n) =>
+        n <= 0.03928 ? n / 12.92 : Math.pow((n + 0.055) / 1.055, 2.4),
+      );
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+
+  function getContrastText(background: string) {
+    if (!isHexColor(background)) return "#FFFFFF";
+    const ratio = (1 + 0.05) / (getLuminance(background) + 0.05); // vs white
+    return ratio >= 4.5 ? "#FFFFFF" : "#111111";
+  }
+
+  const { totalItems, openCart } = useCart();
+  const buttonText = getContrastText(storeTheme.brandColor);
+
   if (isLoading || productsLoading) {
     return <StoreSkeleton />;
   }
@@ -231,8 +255,8 @@ export default function Page() {
         {/* Header */}
         <header>
           <div className="mx-auto w-full max-w-360">
-            <section className="space-y-4 px-5 py-6">
-              <div className="space-y-2.5">
+            <section className="flex items-start justify-between gap-4 px-5 py-6">
+              <div className="min-w-0 space-y-2.5">
                 <h1
                   className="text-[16px] font-semibold"
                   style={{
@@ -246,6 +270,25 @@ export default function Page() {
                   {store.description || store.tagline}
                 </p>
               </div>
+
+              <button
+                type="button"
+                onClick={openCart}
+                aria-label={`Open cart, ${totalItems} ${totalItems === 1 ? "item" : "items"}`}
+                className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-transform active:scale-95"
+                style={{
+                  backgroundColor: storeTheme.brandColor,
+                  color: buttonText,
+                }}
+              >
+                <ShoppingCart size={18} />
+
+                {totalItems > 0 && (
+                  <span className="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-white px-1 text-[11px] font-bold text-neutral-900 shadow ring-1 ring-black/10">
+                    {totalItems > 99 ? "99+" : totalItems}
+                  </span>
+                )}
+              </button>
             </section>
           </div>
 
@@ -389,19 +432,6 @@ export default function Page() {
             product={selectedProduct}
             onClose={handleCloseProductModal}
             storeTheme={storeTheme}
-            onConfirm={() => {
-              if (!selectedProduct) return;
-
-              const productUrl = `${process.env.NEXT_PUBLIC_APP_URL}/store/${slug}/products/${selectedProduct.id}`;
-
-              openWhatsApp({
-                phone: store?.whatsapp_number,
-                message: `Hi ${store?.name ?? ""}, I'm interested in this product:
-
-${selectedProduct.name}
-${productUrl}`,
-              });
-            }}
           />
         )}
       </Modal>

@@ -246,9 +246,11 @@ export default function DashboardContent() {
               key={product.id}
               className="md:w-[251.2px] min-w-[166px] h-full p-2 border border-[#E5E5E5] rounded-[8px] space-y-3 relative"
             >
-              <p className="text-[#111111] text-[12px] px-3 py-1 bg-[#FFFFFFC4] border w-fit rounded-[100px] border-[#E5E5E5] backdrop-blur-[30px] absolute top-4 right-4 z-10">
-                Fashion
-              </p>
+              {product?.categories?.[0]?.name && (
+                <p className="absolute right-4 top-4 z-10 w-fit rounded-full border border-[#E5E5E5] bg-[#FFFFFFC4] px-3 py-1 text-[12px] text-[#111111] backdrop-blur-[30px]">
+                  {product.categories[0].name}
+                </p>
+              )}
               <div className="relative w-full h-[235px] overflow-hidden rounded-[4px] border border-[#E5E5E5]">
                 <Image
                   src={product?.photo || "/global-bag.png"}

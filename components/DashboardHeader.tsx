@@ -74,6 +74,10 @@ export default function DashboardHeader() {
               <DropdownMenuItem>Profile</DropdownMenuItem>
             </Link>
 
+            <Link href={"/categories"}>
+              <DropdownMenuItem>Categories</DropdownMenuItem>
+            </Link>
+
             <Link href={"/settings/themes"}>
               <DropdownMenuItem>Themes</DropdownMenuItem>
             </Link>

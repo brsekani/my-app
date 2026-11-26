@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useEffect } from "react";
+import { useRef, useState, useEffect, useMemo } from "react";
 
 import back from "@/assets/svgs/back.svg";
 import removeImage from "@/assets/svgs/remove-image.svg";
@@ -30,6 +30,15 @@ import EmptyState from "@/components/EmptyState";
 import { generateProductDescription } from "@/utils/generateProductDescription";
 import { useGetCustomerStoreQuery } from "@/redux/api/storeApi";
 import { getCurrencyInfo } from "@/utils/currency";
+import { useGetCategoriesQuery } from "@/redux/api/categoryApi";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { showToast } from "@/lib/toast";
 
 type ProductPhoto = string | File | null;
 
@@ -37,14 +46,19 @@ function ProductImage({
   image,
   alt,
   className,
+  sizes = "(max-width: 768px) 100vw, 33vw",
 }: {
   image: ProductPhoto;
   alt: string;
   className?: string;
+  sizes?: string;
 }) {
   const [src, setSrc] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
+    setFailed(false);
+
     if (!image) {
       setSrc(null);
       return;
@@ -64,7 +78,24 @@ function ProductImage({
 
   if (!src) return null;
 
-  return <Image src={src} alt={alt} fill className={className} />;
+  if (failed) {
+    return (
+      <div className="flex h-full w-full items-center justify-center bg-[#FAFAFA] p-2 text-center text-[10px] text-[#777777]">
+        Image unavailable
+      </div>
+    );
+  }
+
+  return (
+    <Image
+      src={src}
+      alt={alt}
+      fill
+      sizes={sizes}
+      className={className}
+      onError={() => setFailed(true)}
+    />
+  );
 }
 
 export default function Page() {
@@ -86,10 +117,43 @@ export default function Page() {
   const { code, symbol } = getCurrencyInfo(currency);
 
   const existingProduct = data?.data?.product;
-  const existingImages: ProductPhoto[] =
-    existingProduct?.photos?.map((photo: string) => photo || null) ?? [];
+  const existingImages = useMemo<ProductPhoto[]>(
+    () => existingProduct?.photos?.map((photo: string) => photo || null) ?? [],
+    [existingProduct],
+  );
 
-  console.log(existingImages);
+  const existingCategoryId = String(existingProduct?.categories?.[0]?.id ?? "");
+
+  const initialValues = useMemo(
+    () => ({
+      images: existingImages,
+      productName: existingProduct?.name || "",
+      description: existingProduct?.description || "",
+      stockQuantity: existingProduct?.stock_quantity || 1,
+      price: existingProduct?.price || "",
+      category: existingCategoryId,
+    }),
+    [
+      existingImages,
+      existingProduct?.name,
+      existingProduct?.description,
+      existingProduct?.stock_quantity,
+      existingProduct?.price,
+      existingCategoryId,
+    ],
+  );
+
+  const {
+    data: categoriesData,
+    isLoading: isLoadingCategories,
+    isFetching: isFetchingCategories,
+    isError: isCategoriesError,
+    refetch: refetchCategories,
+  } = useGetCategoriesQuery(undefined, {
+    refetchOnMountOrArgChange: true,
+  });
+
+  const categories = categoriesData?.data?.categories ?? [];
 
   const inputRef = useRef<HTMLInputElement | null>(null);
 
@@ -107,13 +171,7 @@ export default function Page() {
 
   const formik = useFormik({
     enableReinitialize: true,
-    initialValues: {
-      images: existingImages,
-      productName: existingProduct?.name || "",
-      description: existingProduct?.description || "",
-      stockQuantity: existingProduct?.stock_quantity || 1,
-      price: existingProduct?.price || "",
-    },
+    initialValues,
 
     validationSchema: productSchema,
 
@@ -124,6 +182,8 @@ export default function Page() {
       try {
         const formData = new FormData();
 
+        formData.append("_method", "PUT");
+
         formData.append("name", values.productName);
         formData.append("description", values.description);
         formData.append("price", String(values.price).replace(/,/g, ""));
@@ -131,6 +191,9 @@ export default function Page() {
         // dummy values for now
         formData.append("compare_at_price", "0");
         formData.append("stock_quantity", String(values.stockQuantity));
+        if (values.category) {
+          formData.append("category_ids[]", values.category);
+        }
         // formData.append("status", "DRAFT")
 
         // Only upload NEW images
@@ -145,18 +208,34 @@ export default function Page() {
           }
         });
 
-        await updateProduct({
+        const response = await updateProduct({
           id,
           formData,
         }).unwrap();
+
+        showToast.success(response?.message || "Product updated successfully.");
 
         resetForm({ values });
         setIsEdit(false);
       } catch (error) {
         console.error(error);
+
+        showToast.error("Unable to update product. Please try again.");
       }
     },
   });
+
+  const selectedCategoryName =
+    categories.find((c) => String(c.id) === String(formik.values.category))
+      ?.name ??
+    existingProduct?.categories?.find(
+      (c) => String(c.id) === String(formik.values.category),
+    )?.name;
+
+  console.log("CATEGORY API RESPONSE:", categoriesData);
+  console.log("CATEGORIES:", categories);
+  console.log("PRODUCT CATEGORIES:", existingProduct?.categories);
+  console.log("FORM CATEGORY VALUE:", formik?.values?.category);
 
   const {
     values,
@@ -306,6 +385,7 @@ export default function Page() {
 
               {isEdit ? (
                 <button
+                  key="update-btn"
                   type="submit"
                   form="product-form"
                   disabled={!dirty || !isEdit}
@@ -315,6 +395,7 @@ export default function Page() {
                 </button>
               ) : (
                 <button
+                  key="edit-btn"
                   type="button"
                   onClick={() => setIsEdit(true)}
                   className="px-[33px] py-1.5 border-[#111111] border rounded-[100px]"
@@ -361,46 +442,49 @@ export default function Page() {
             </div>
 
             {/* THUMBNAILS */}
-            <div className="flex gap-[2%]">
+            {/* THUMBNAILS */}
+            <div className="grid grid-cols-3 gap-2">
               {previewImages.map((image, index) => {
-                if (image === null || image === "" || image === undefined) {
-                  return null;
-                }
+                if (!image) return null;
 
                 return (
-                  <button
+                  <div
                     key={index}
-                    type="button"
-                    onClick={() => setSelectedImage(image)}
-                    className={`relative w-[32%] min-h-20 aspect-square overflow-hidden rounded-[8px] border transition-all ${
+                    className={`relative aspect-square overflow-hidden rounded-[8px] border transition-all ${
                       selectedImage === image
                         ? "border-[#68DB25]"
                         : "border-[#E5E5E5]"
                     }`}
                   >
-                    <ProductImage
-                      image={image}
-                      alt={`preview-${index}`}
-                      className="object-cover"
-                    />
+                    <button
+                      type="button"
+                      onClick={() => setSelectedImage(image)}
+                      className="absolute inset-0"
+                    >
+                      <ProductImage
+                        image={image}
+                        alt={`preview-${index}`}
+                        sizes="33vw"
+                        className="object-cover"
+                      />
+                    </button>
+
                     {isEdit && (
-                      <div
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleRemove(index);
-                        }}
-                        className="absolute top-1 right-1 z-10 flex items-center justify-center rounded-full bg-white p-1 shadow-md"
+                      <button
+                        type="button"
+                        aria-label="Remove image"
+                        onClick={() => handleRemove(index)}
+                        className="absolute top-1 right-1 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-white shadow-md"
                       >
                         <Image
                           src={removeImage}
-                          alt="remove"
+                          alt=""
                           width={16}
                           height={16}
-                          className="h-4 w-4"
                         />
-                      </div>
+                      </button>
                     )}
-                  </button>
+                  </div>
                 );
               })}
 
@@ -408,17 +492,15 @@ export default function Page() {
                 <button
                   type="button"
                   onClick={handleClick}
-                  className="w-[32%] h-full min-h-20 aspect-square border border-dashed border-[#E5E5E5] rounded-[8px] flex flex-col items-center justify-center gap-2 cursor-pointer hover:bg-[#FAFAFA] transition-all"
+                  className="aspect-square border border-dashed border-[#E5E5E5] rounded-[8px] flex flex-col items-center justify-center gap-2 hover:bg-[#FAFAFA] transition-all"
                 >
                   <Image
                     src={pictureIcon}
                     alt="picture-icon"
-                    className="w-6 h-6 sm:w-7 sm:h-7"
+                    className="w-6 h-6"
                   />
-
                   <div className="flex items-center gap-1">
                     <Image src={addIcon} alt="add-icon" className="w-3 h-3" />
-
                     <p className="text-[#777777] text-[11px] sm:text-[12px]">
                       Add Image
                     </p>
@@ -465,16 +547,18 @@ export default function Page() {
 
                 {isEdit ? (
                   <button
+                    key="update-btn"
                     type="submit"
                     form="product-form"
                     disabled={!dirty || !isEdit}
                     className="px-[33px] py-1.5 border-[#111111] border rounded-[100px] disabled:opacity-50"
                   >
-                    Update Product
+                    {isUpdating ? "Updating..." : "Update Product"}
                   </button>
                 ) : (
                   <button
                     type="button"
+                    key="edit-btn"
                     onClick={() => setIsEdit(true)}
                     className="px-[33px] py-1.5 border-[#111111] border rounded-[100px]"
                   >
@@ -526,6 +610,67 @@ export default function Page() {
                 currencyCode={code}
                 currencySymbol={symbol}
               />
+
+              {/* CATEGORY */}
+              <div className="flex flex-col gap-2">
+                <label className="text-[14px] text-[#111111]">
+                  Category{" "}
+                  <span className="text-[12px] font-light text-[#777777]">
+                    (Optional)
+                  </span>
+                </label>
+
+                <Select
+                  key={`${values.category}-${categories.length}`}
+                  value={values.category}
+                  onValueChange={(value) => setFieldValue("category", value)}
+                  disabled={!isEdit || isLoadingCategories || isCategoriesError}
+                >
+                  <SelectTrigger className="!h-[45px] w-full bg-[#F5F5F5] rounded-sm px-[14px] text-[14px] border border-transparent shadow-none outline-none focus:ring-1 focus:ring-[#A7E981] focus:ring-offset-0 disabled:bg-[#F8F8F8] disabled:text-[#B0B0B0] disabled:border-[#E5E5E5] disabled:opacity-100 disabled:cursor-not-allowed data-[placeholder]:text-[#777777]">
+                    <SelectValue placeholder="Select a category">
+                      {selectedCategoryName}
+                    </SelectValue>
+                  </SelectTrigger>
+
+                  <SelectContent>
+                    {categories.map((category) => (
+                      <SelectItem key={category.id} value={String(category.id)}>
+                        {category.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+
+                {isLoadingCategories && (
+                  <p className="text-[12px] text-[#777777]">
+                    Loading your categories...
+                  </p>
+                )}
+
+                {isCategoriesError && (
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-[12px] text-red-500">
+                      Unable to load categories.
+                    </p>
+
+                    <button
+                      type="button"
+                      onClick={() => refetchCategories()}
+                      className="text-[12px] font-medium underline"
+                    >
+                      Try again
+                    </button>
+                  </div>
+                )}
+
+                {!isLoadingCategories &&
+                  !isCategoriesError &&
+                  categories.length === 0 && (
+                    <p className="text-[12px] text-[#777777]">
+                      No categories yet. Create one from Manage Categories.
+                    </p>
+                  )}
+              </div>
 
               <div className="flex flex-col gap-2">
                 <div className="flex items-center justify-between">
@@ -613,16 +758,23 @@ export default function Page() {
         width="w-[640px]"
       >
         <DeleteProductModal
-          phoneNumber={"0923232323"}
           loading={isDeleting}
           onEdit={() => setShowDeleteModal(false)}
           onConfirm={async () => {
             try {
-              await deleteProduct(id).unwrap();
+              const response = await deleteProduct(id).unwrap();
 
+              showToast.success(
+                response?.message || "Product deleted successfully.",
+              );
+              setShowDeleteModal(false);
               router.push("/dashboard");
-            } catch (error) {
+            } catch (error: any) {
               console.error(error);
+              showToast.error(
+                error?.data?.message ||
+                  "Unable to delete product. Please try again.",
+              );
             }
           }}
         />

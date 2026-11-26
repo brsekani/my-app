@@ -9,10 +9,19 @@ const options: ToastOptions = {
   autoClose: 3000,
 };
 
+type ToastExtras = {
+  accentColor?: string; // store brand color, storefront only
+};
+
 export const showToast = {
-  success: (message: string, title = "Success") =>
+  success: (message: string, title = "Success", extras?: ToastExtras) =>
     toast.success(
-      <ToastBadge variant="success" title={title} description={message} />,
+      <ToastBadge
+        variant="success"
+        title={title}
+        description={message}
+        accentColor={extras?.accentColor}
+      />,
       {
         ...options,
         toastId: `${title}-${message}`,
@@ -37,9 +46,14 @@ export const showToast = {
       },
     ),
 
-  info: (message: string, title = "Information") =>
+  info: (message: string, title = "Information", extras?: ToastExtras) =>
     toast.info(
-      <ToastBadge variant="info" title={title} description={message} />,
+      <ToastBadge
+        variant="info"
+        title={title}
+        description={message}
+        accentColor={extras?.accentColor}
+      />,
       {
         ...options,
         toastId: `${title}-${message}`,

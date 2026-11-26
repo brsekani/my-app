@@ -82,6 +82,8 @@ export const productSchema = Yup.object({
     otherwise: (schema) => schema.notRequired(),
   }),
 
+  category: Yup.string().notRequired(),
+
   price: Yup.string()
     .required("Price is required")
     .test("greater-than-zero", "Price must be greater than 0", (value) => {
@@ -152,4 +154,12 @@ export const resetPasswordSchema = Yup.object().shape({
   confirmPassword: Yup.string()
     .oneOf([Yup.ref("password")], "Passwords don't match. Try again.")
     .required("Confirm Password is required"),
+});
+
+export const categorySchema = Yup.object({
+  name: Yup.string()
+    .trim()
+    .required("Category name is required")
+    .min(2, "Category name must be at least 2 characters")
+    .max(50, "Category name cannot exceed 50 characters"),
 });

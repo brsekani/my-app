@@ -4,7 +4,10 @@ import { StoreProduct } from "@/types/store-product";
 import { StoreTheme } from "@/types/store-theme";
 import { motion, Variants } from "framer-motion";
 import ProductCard from "./ProductCard";
-import { openWhatsApp } from "@/utils/whatsapp";
+import CartDrawer from "../CartDrawer";
+import { useParams } from "next/navigation";
+import { useGetPublicStoreQuery } from "@/redux/api/storeApi";
+import { getCurrencyInfo } from "@/utils/currency";
 
 interface ProductGridProps {
   products: StoreProduct[];
@@ -48,7 +51,11 @@ export default function ProductGrid({
   onProductClick,
   whatappNumber,
 }: ProductGridProps) {
-  console.log(products);
+  const params = useParams();
+  const slug = params.id as string;
+  const { data } = useGetPublicStoreQuery({ slug });
+  const store = data?.data?.store;
+  const { symbol } = getCurrencyInfo(store?.currency ?? "NGN");
 
   return (
     <motion.div
@@ -66,14 +73,15 @@ export default function ProductGrid({
           storeTheme={storeTheme}
           variants={cardVariants}
           onClick={() => onProductClick(product)}
-          onClickWhatappBtn={() => {
-            openWhatsApp({
-              phone: whatappNumber,
-              message: `Hi, I'm interested in *${product.name}*.`,
-            });
-          }}
         />
       ))}
+
+      <CartDrawer
+        storeName={store?.name ?? "the store"}
+        whatsappNumber={store?.whatsapp_number ?? ""}
+        symbol={symbol}
+        brandColor={storeTheme.brandColor}
+      />
     </motion.div>
   );
 }
