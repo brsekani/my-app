@@ -9,12 +9,29 @@ export const productApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
     getProducts: builder.query<
       GetProductsResponse,
-      { page?: number; per_page?: number; search?: string }
+      {
+        page?: number;
+        per_page?: number;
+        search?: string;
+        category_id?: string;
+      }
     >({
-      query: ({ page = 1, per_page = 10, search = "" } = {}) => ({
-        url: `/customer/store/products?page=${page}&per_page=${per_page}&search=${encodeURIComponent(search)}`,
-        method: "GET",
-      }),
+      query: ({ page = 1, per_page = 10, search = "", category_id } = {}) => {
+        const params = new URLSearchParams({
+          page: String(page),
+          per_page: String(per_page),
+          search,
+        });
+
+        if (category_id) {
+          params.set("category_id", category_id);
+        }
+
+        return {
+          url: `/customer/store/products?${params.toString()}`,
+          method: "GET",
+        };
+      },
 
       providesTags: (result) =>
         result

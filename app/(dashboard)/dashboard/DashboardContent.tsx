@@ -32,6 +32,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useGetCategoriesQuery } from "@/redux/api/categoryApi";
 
 export default function DashboardContent() {
   const router = useRouter();
@@ -44,11 +45,13 @@ export default function DashboardContent() {
   const page = Number(searchParams.get("page") ?? 1);
   const perPage = Number(searchParams.get("per_page") ?? 10);
   const search = searchParams.get("q") ?? "";
+  const categoryId = searchParams.get("category") ?? ""; // "" = All
 
   const { data, isLoading, isFetching } = useGetProductsQuery({
     page: page,
     per_page: perPage,
     search,
+    ...(categoryId && { category_id: categoryId }),
   });
 
   const {
@@ -57,6 +60,16 @@ export default function DashboardContent() {
     isError,
     error,
   } = useGetCustomerStoreQuery();
+
+  const {
+    data: categories,
+    isLoading: isLoadingCategories,
+    isFetching: isFetchingCategories,
+    isError: isCategoriesError,
+    refetch: refetchCategories,
+  } = useGetCategoriesQuery();
+
+  console.log(categories);
 
   const currency = userData?.data?.store?.currency ?? "NGN";
   const storeLink = `https://shelfie-teal.vercel.app/shops/${userData?.data.store.slug}`;
@@ -121,6 +134,23 @@ export default function DashboardContent() {
     router.push("/dashboard");
   };
 
+  const handleCategorySelect = (id: string | null) => {
+    const params = new URLSearchParams(searchParams.toString());
+
+    if (id) {
+      params.set("category", id);
+    } else {
+      params.delete("category");
+    }
+
+    params.set("page", "1"); // reset pagination on filter change
+    router.push(`?${params.toString()}`);
+  };
+
+  const selectedCategory = categories?.data?.categories?.find(
+    (c) => String(c.id) === categoryId,
+  );
+
   useEffect(() => {
     const shouldOpen = searchParams.get("add-product") === "true";
     setOpenAddProductDrawer(shouldOpen);
@@ -129,8 +159,6 @@ export default function DashboardContent() {
   useEffect(() => {
     setSearchValue(searchParams.get("q") ?? "");
   }, [searchParams]);
-
-  console.log(data);
 
   return (
     <div className="leading-[100%] space-y-6">
@@ -198,17 +226,32 @@ export default function DashboardContent() {
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button className="border border-[#111111] rounded-[100px] flex items-center gap-1 py-1.5 px-3.5 text-[14px] font-medium outline-none">
-              <p>All</p>
+              <p>{selectedCategory?.name ?? "All"}</p>
               <Image src={arrowDown} alt="arrow-icon" />
             </button>
           </DropdownMenuTrigger>
 
           <DropdownMenuContent align="start" className="min-w-[160px]">
-            <DropdownMenuItem>All</DropdownMenuItem>
-            <DropdownMenuItem>Electronics</DropdownMenuItem>
-            <DropdownMenuItem>Fashion</DropdownMenuItem>
-            <DropdownMenuItem>Beauty</DropdownMenuItem>
-            <DropdownMenuItem>Food</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => handleCategorySelect(null)}>
+              All
+            </DropdownMenuItem>
+
+            {isLoadingCategories ? (
+              <DropdownMenuItem disabled>Loading…</DropdownMenuItem>
+            ) : isCategoriesError ? (
+              <DropdownMenuItem onSelect={() => refetchCategories()}>
+                Failed to load. Retry
+              </DropdownMenuItem>
+            ) : (
+              categories?.data?.categories?.map((category) => (
+                <DropdownMenuItem
+                  key={category.id}
+                  onSelect={() => handleCategorySelect(String(category.id))}
+                >
+                  {category.name}
+                </DropdownMenuItem>
+              ))
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

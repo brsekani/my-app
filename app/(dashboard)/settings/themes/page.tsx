@@ -1527,21 +1527,19 @@ function Storefront({
         </div>
 
         <div className="mt-6 flex gap-2 overflow-hidden">
-          {["All", "Fashion", "Accessories", "Electronics"].map(
-            (category, index) => (
-              <div
-                key={category}
-                className="shrink-0 rounded-full px-3 py-1.5 text-[10px] font-semibold"
-                style={{
-                  backgroundColor:
-                    index === 0 ? theme.brandColor : "rgba(0,0,0,0.05)",
-                  color: index === 0 ? buttonText : "rgba(0,0,0,0.6)",
-                }}
-              >
-                {category}
-              </div>
-            ),
-          )}
+          {["All", "", "Accessories", "Electronics"].map((category, index) => (
+            <div
+              key={category}
+              className="shrink-0 rounded-full px-3 py-1.5 text-[10px] font-semibold"
+              style={{
+                backgroundColor:
+                  index === 0 ? theme.brandColor : "rgba(0,0,0,0.05)",
+                color: index === 0 ? buttonText : "rgba(0,0,0,0.6)",
+              }}
+            >
+              {category}
+            </div>
+          ))}
         </div>
 
         <div className={cx("mt-7", gridClass)}>
